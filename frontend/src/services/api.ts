@@ -9,7 +9,9 @@ import type {
 } from '../types/brief';
 import { loadAuthToken } from './storage';
 
-const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '';
+const rawApiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.trim() || '';
+// Normalize so both https://api.example.com and https://api.example.com/api work cleanly
+const API_BASE = rawApiUrl.replace(/\/api\/?$/i, '').replace(/\/+$/, '');
 
 export class ApiError extends Error {
   public readonly status: number;

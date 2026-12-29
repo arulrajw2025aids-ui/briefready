@@ -25,6 +25,15 @@ app.use(
 // JSON body limit (allows full structured briefs & checklists while bounding payload size)
 app.use(express.json({ limit: '250kb' }));
 
+// Root route for platform health checks
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    service: 'BriefReady API',
+    status: 'ok',
+    health: '/api/health',
+  });
+});
+
 // API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/projects', projectRoutes);
