@@ -66,7 +66,7 @@ export const AnalyzePage: React.FC = () => {
     setIsLoading(true);
     try {
       const result = await analyzeProjectRequestApi(requestText.trim());
-      const saved = createProjectFromAnalysis(requestText.trim(), result);
+      const saved = await createProjectFromAnalysis(requestText.trim(), result);
       navigate(`/brief/${saved.id}`);
     } catch (err) {
       if (err instanceof ApiError) {

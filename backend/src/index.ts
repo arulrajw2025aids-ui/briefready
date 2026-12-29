@@ -1,10 +1,12 @@
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
+import { connectDatabase } from './config/db.js';
 import { env, isAiConfigured } from './config/env.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import analyzeRoutes from './routes/analyzeRoutes.js';
 import authRoutes from './routes/authRoutes.js';
+import projectRoutes from './routes/projectRoutes.js';
 
 const app = express();
 
@@ -15,16 +17,17 @@ app.use(helmet());
 app.use(
   cors({
     origin: env.corsOrigin.split(',').map((o) => o.trim()),
-    methods: ['GET', 'POST', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   })
 );
 
-// Strict JSON body limit to prevent payload abuse
-app.use(express.json({ limit: '50kb' }));
+// JSON body limit (allows full structured briefs & checklists while bounding payload size)
+app.use(express.json({ limit: '250kb' }));
 
 // API routes
 app.use('/api/auth', authRoutes);
+app.use('/api/projects', projectRoutes);
 app.use('/api', analyzeRoutes);
 
 // 404 handler for unknown routes
@@ -38,9 +41,22 @@ app.use((_req, res) => {
 // Centralized error handler
 app.use(errorHandler);
 
-app.listen(env.port, () => {
-  console.log(`BriefReady API listening on http://localhost:${env.port}`);
-  console.log(
-    `AI Status: ${isAiConfigured() ? `Configured (${env.geminiModel})` : 'Missing GEMINI_API_KEY in backend/.env'}`
-  );
-});
+async function startServer() {
+  try {
+    await connectDatabase();
+  } catch (err) {
+    console.error(
+      '[BriefReady DB] Initial MongoDB Atlas connection failed:',
+      err instanceof Error ? err.message : err
+    );
+  }
+
+  app.listen(env.port, () => {
+    console.log(`BriefReady API listening on http://localhost:${env.port}`);
+    console.log(
+      `AI Status: ${isAiConfigured() ? `Configured (${env.geminiModel})` : 'Missing GEMINI_API_KEY in backend/.env'}`
+    );
+  });
+}
+
+void startServer();

@@ -1,5 +1,12 @@
 import type { AuthResponse, AuthUser } from '../types/auth';
-import type { AnalysisResult, ApiHealthStatus } from '../types/brief';
+import type {
+  AnalysisResult,
+  ApiHealthStatus,
+  ChecklistItem,
+  EditableBrief,
+  EditableQuestion,
+  SavedProject,
+} from '../types/brief';
 import { loadAuthToken } from './storage';
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '';
@@ -129,4 +136,75 @@ export async function fetchCurrentUserApi(token: string): Promise<AuthUser> {
 
   const data = (await res.json()) as { user: AuthUser };
   return data.user;
+}
+
+function authHeaders(): Record<string, string> {
+  const token = loadAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export async function fetchProjectsApi(): Promise<SavedProject[]> {
+  const res = await safeFetch(`${API_BASE}/api/projects`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  const data = (await res.json()) as { projects: SavedProject[] };
+  return data.projects;
+}
+
+export async function createProjectApi(payload: {
+  originalRequest: string;
+  analysis: AnalysisResult;
+  brief: EditableBrief;
+  checklist: ChecklistItem[];
+  questions: EditableQuestion[];
+}): Promise<SavedProject> {
+  const res = await safeFetch(`${API_BASE}/api/projects`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders(),
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  const data = (await res.json()) as { project: SavedProject };
+  return data.project;
+}
+
+export async function updateProjectApi(
+  id: string,
+  updates: {
+    brief?: EditableBrief;
+    checklist?: ChecklistItem[];
+    questions?: EditableQuestion[];
+  }
+): Promise<SavedProject> {
+  const res = await safeFetch(`${API_BASE}/api/projects/${id}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders(),
+    },
+    body: JSON.stringify(updates),
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  const data = (await res.json()) as { project: SavedProject };
+  return data.project;
+}
+
+export async function deleteProjectApi(id: string): Promise<void> {
+  const res = await safeFetch(`${API_BASE}/api/projects/${id}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+}
+
+export async function clearProjectsApi(): Promise<void> {
+  const res = await safeFetch(`${API_BASE}/api/projects`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
 }

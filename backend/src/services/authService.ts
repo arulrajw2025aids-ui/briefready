@@ -1,29 +1,21 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import mongoose from 'mongoose';
+import { assertDbReady } from '../config/db.js';
 import { env } from '../config/env.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { UserModel, type UserDocument } from '../models/User.js';
 import type {
   AuthResponse,
   AuthTokenPayload,
   PublicUser,
-  UserRecord,
 } from '../types/auth.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DATA_DIR = path.resolve(__dirname, '../../data');
-const USERS_FILE = path.join(DATA_DIR, 'users.json');
-
-let writeQueue: Promise<void> = Promise.resolve();
-
-function toPublicUser(user: UserRecord): PublicUser {
+function toPublicUser(user: UserDocument): PublicUser {
   return {
-    id: user.id,
+    id: user._id.toString(),
     name: user.name,
     email: user.email,
-    createdAt: user.createdAt,
+    createdAt: user.createdAt.toISOString(),
   };
 }
 
@@ -105,76 +97,43 @@ export function verifyAuthToken(token: string): AuthTokenPayload {
   return payload;
 }
 
-async function readUsers(): Promise<UserRecord[]> {
-  try {
-    const raw = await fs.readFile(USERS_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as UserRecord[]) : [];
-  } catch (err: unknown) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      return [];
-    }
-    throw err;
-  }
-}
-
-async function writeUsers(users: UserRecord[]): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tempFile = `${USERS_FILE}.tmp`;
-  await fs.writeFile(tempFile, JSON.stringify(users, null, 2), 'utf8');
-  await fs.rename(tempFile, USERS_FILE);
-}
-
-function enqueueStoreMutation<T>(fn: () => Promise<T>): Promise<T> {
-  const next = writeQueue.then(fn, fn);
-  writeQueue = next.then(
-    () => undefined,
-    () => undefined
-  );
-  return next;
-}
-
 export async function registerUser(
   name: string,
   email: string,
   password: string
 ): Promise<AuthResponse> {
-  return enqueueStoreMutation(async () => {
-    const users = await readUsers();
-    const normalizedEmail = email.trim().toLowerCase();
-    if (users.some((u) => u.email === normalizedEmail)) {
-      throw new AppError(
-        'An account with this email already exists. Please sign in instead.',
-        409,
-        'EMAIL_ALREADY_EXISTS'
-      );
-    }
+  await assertDbReady();
 
-    const { hash, salt } = hashPassword(password);
-    const record: UserRecord = {
-      id: crypto.randomUUID(),
-      name: name.trim(),
-      email: normalizedEmail,
-      passwordHash: hash,
-      passwordSalt: salt,
-      createdAt: new Date().toISOString(),
-    };
+  const normalizedEmail = email.trim().toLowerCase();
+  const existing = await UserModel.findOne({ email: normalizedEmail });
+  if (existing) {
+    throw new AppError(
+      'An account with this email already exists. Please sign in instead.',
+      409,
+      'EMAIL_ALREADY_EXISTS'
+    );
+  }
 
-    users.push(record);
-    await writeUsers(users);
-
-    const user = toPublicUser(record);
-    return {
-      token: signAuthToken(user),
-      user,
-    };
+  const { hash, salt } = hashPassword(password);
+  const created = await UserModel.create({
+    name: name.trim(),
+    email: normalizedEmail,
+    passwordHash: hash,
+    passwordSalt: salt,
   });
+
+  const user = toPublicUser(created);
+  return {
+    token: signAuthToken(user),
+    user,
+  };
 }
 
 export async function loginUser(email: string, password: string): Promise<AuthResponse> {
-  const users = await readUsers();
+  await assertDbReady();
+
   const normalizedEmail = email.trim().toLowerCase();
-  const existing = users.find((u) => u.email === normalizedEmail);
+  const existing = await UserModel.findOne({ email: normalizedEmail });
 
   if (!existing || !verifyPassword(password, existing.passwordHash, existing.passwordSalt)) {
     throw new AppError('Invalid email or password.', 401, 'INVALID_CREDENTIALS');
@@ -188,35 +147,35 @@ export async function loginUser(email: string, password: string): Promise<AuthRe
 }
 
 export async function loginOrCreateDemoUser(): Promise<AuthResponse> {
-  return enqueueStoreMutation(async () => {
-    const demoEmail = 'demo@briefready.app';
-    const users = await readUsers();
-    let existing = users.find((u) => u.email === demoEmail);
+  await assertDbReady();
 
-    if (!existing) {
-      const { hash, salt } = hashPassword(crypto.randomBytes(24).toString('hex'));
-      existing = {
-        id: crypto.randomUUID(),
-        name: 'Demo Workspace',
-        email: demoEmail,
-        passwordHash: hash,
-        passwordSalt: salt,
-        createdAt: new Date().toISOString(),
-      };
-      users.push(existing);
-      await writeUsers(users);
-    }
+  const demoEmail = 'demo@briefready.app';
+  let existing = await UserModel.findOne({ email: demoEmail });
 
-    const user = toPublicUser(existing);
-    return {
-      token: signAuthToken(user),
-      user,
-    };
-  });
+  if (!existing) {
+    const { hash, salt } = hashPassword(crypto.randomBytes(24).toString('hex'));
+    existing = await UserModel.create({
+      name: 'Demo Workspace',
+      email: demoEmail,
+      passwordHash: hash,
+      passwordSalt: salt,
+    });
+  }
+
+  const user = toPublicUser(existing);
+  return {
+    token: signAuthToken(user),
+    user,
+  };
 }
 
 export async function getUserById(id: string): Promise<PublicUser | null> {
-  const users = await readUsers();
-  const found = users.find((u) => u.id === id);
+  await assertDbReady();
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    return null;
+  }
+
+  const found = await UserModel.findById(id);
   return found ? toPublicUser(found) : null;
 }

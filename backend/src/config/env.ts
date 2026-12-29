@@ -19,11 +19,21 @@ export const env = {
   authSecret:
     (process.env.AUTH_SECRET || '').trim() || 'dev-briefready-local-auth-secret-change-me',
   tokenTtlSeconds: Number(process.env.AUTH_TOKEN_TTL_SECONDS) || 60 * 60 * 24 * 7,
+  mongodbUri: (process.env.MONGODB_URI || '').trim(),
+  mongodbDbName: (process.env.MONGODB_DB_NAME || 'briefready').trim(),
 };
 
 export function isAiConfigured(): boolean {
   return (
     env.geminiApiKey.length > 0 &&
     env.geminiApiKey !== 'your_gemini_api_key_here'
+  );
+}
+
+export function isDbConfigured(): boolean {
+  return (
+    env.mongodbUri.length > 0 &&
+    !env.mongodbUri.includes('your_mongodb_atlas_uri_here') &&
+    (env.mongodbUri.startsWith('mongodb://') || env.mongodbUri.startsWith('mongodb+srv://'))
   );
 }

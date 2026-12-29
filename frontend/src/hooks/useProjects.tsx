@@ -1,9 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
-  clearProjectsFromStorage,
-  loadSavedProjects,
+  clearProjectsApi,
+  createProjectApi,
+  deleteProjectApi,
+  fetchProjectsApi,
+  updateProjectApi,
+} from '../services/api';
+import {
   loadSettings,
-  saveProjectsToStorage,
   saveSettingsToStorage,
 } from '../services/storage';
 import type { AnalysisResult, AppSettings, AppTheme, SavedProject } from '../types/brief';
@@ -11,17 +15,22 @@ import {
   createInitialBrief,
   createInitialChecklist,
   createInitialQuestions,
-  generateId,
 } from '../utils/briefHelpers';
 import { useAuth } from './useAuth';
 
 interface ProjectsContextValue {
   projects: SavedProject[];
+  isLoadingProjects: boolean;
+  projectsError: string | null;
   settings: AppSettings;
-  createProjectFromAnalysis: (originalRequest: string, analysis: AnalysisResult) => SavedProject;
+  refreshProjects: () => Promise<void>;
+  createProjectFromAnalysis: (
+    originalRequest: string,
+    analysis: AnalysisResult
+  ) => Promise<SavedProject>;
   updateProject: (id: string, updater: (prev: SavedProject) => SavedProject) => void;
-  deleteProject: (id: string) => void;
-  clearAllProjects: () => void;
+  deleteProject: (id: string) => Promise<void>;
+  clearAllProjects: () => Promise<void>;
   getProjectById: (id: string) => SavedProject | undefined;
   setTheme: (theme: AppTheme) => void;
 }
@@ -29,20 +38,37 @@ interface ProjectsContextValue {
 const ProjectsContext = createContext<ProjectsContextValue | null>(null);
 
 export const ProjectsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user } = useAuth();
-  const userId = user?.id;
+  const { isAuthenticated, user } = useAuth();
 
-  const [projects, setProjects] = useState<SavedProject[]>(() => loadSavedProjects(userId));
+  const [projects, setProjects] = useState<SavedProject[]>([]);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
 
-  // Reload user-scoped projects whenever the signed-in user changes
-  useEffect(() => {
-    setProjects(loadSavedProjects(userId));
-  }, [userId]);
+  const refreshProjects = useCallback(async () => {
+    if (!isAuthenticated) {
+      setProjects([]);
+      setProjectsError(null);
+      return;
+    }
+
+    setIsLoadingProjects(true);
+    setProjectsError(null);
+    try {
+      const list = await fetchProjectsApi();
+      setProjects(list);
+    } catch (err) {
+      setProjectsError(
+        err instanceof Error ? err.message : 'Unable to load saved projects from database.'
+      );
+    } finally {
+      setIsLoadingProjects(false);
+    }
+  }, [isAuthenticated]);
 
   useEffect(() => {
-    saveProjectsToStorage(projects, userId);
-  }, [projects, userId]);
+    void refreshProjects();
+  }, [refreshProjects, user?.id]);
 
   useEffect(() => {
     saveSettingsToStorage(settings);
@@ -50,48 +76,58 @@ export const ProjectsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [settings]);
 
   const createProjectFromAnalysis = useCallback(
-    (originalRequest: string, analysis: AnalysisResult): SavedProject => {
-      const now = new Date().toISOString();
-      const project: SavedProject = {
-        id: generateId(),
-        createdAt: now,
-        updatedAt: now,
+    async (originalRequest: string, analysis: AnalysisResult): Promise<SavedProject> => {
+      const created = await createProjectApi({
         originalRequest,
         analysis,
         brief: createInitialBrief(analysis),
         checklist: createInitialChecklist(analysis),
         questions: createInitialQuestions(analysis),
-      };
-      setProjects((prev) => [project, ...prev]);
-      return project;
+      });
+      setProjects((prev) => [created, ...prev]);
+      return created;
     },
     []
   );
 
   const updateProject = useCallback(
     (id: string, updater: (prev: SavedProject) => SavedProject) => {
+      let updatedSnapshot: SavedProject | null = null;
       setProjects((prev) =>
         prev.map((p) => {
           if (p.id !== id) return p;
           const updated = updater(p);
-          return {
+          updatedSnapshot = {
             ...updated,
             updatedAt: new Date().toISOString(),
           };
+          return updatedSnapshot;
         })
       );
+
+      if (updatedSnapshot) {
+        const payload = updatedSnapshot as SavedProject;
+        void updateProjectApi(id, {
+          brief: payload.brief,
+          checklist: payload.checklist,
+          questions: payload.questions,
+        }).catch((err) => {
+          console.error('Failed to sync project update to MongoDB Atlas:', err);
+        });
+      }
     },
     []
   );
 
-  const deleteProject = useCallback((id: string) => {
+  const deleteProject = useCallback(async (id: string) => {
     setProjects((prev) => prev.filter((p) => p.id !== id));
+    await deleteProjectApi(id);
   }, []);
 
-  const clearAllProjects = useCallback(() => {
+  const clearAllProjects = useCallback(async () => {
     setProjects([]);
-    clearProjectsFromStorage(userId);
-  }, [userId]);
+    await clearProjectsApi();
+  }, []);
 
   const getProjectById = useCallback(
     (id: string) => projects.find((p) => p.id === id),
@@ -106,7 +142,10 @@ export const ProjectsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     <ProjectsContext.Provider
       value={{
         projects,
+        isLoadingProjects,
+        projectsError,
         settings,
+        refreshProjects,
         createProjectFromAnalysis,
         updateProject,
         deleteProject,

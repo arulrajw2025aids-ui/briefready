@@ -108,6 +108,11 @@ export interface ApiHealthStatus {
   provider: string;
   model: string;
   aiConfigured: boolean;
+  database?: {
+    provider: string;
+    configured: boolean;
+    connected: boolean;
+  };
   rateLimit?: {
     windowMs: number;
     maxRequests: number;

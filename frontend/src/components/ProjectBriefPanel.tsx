@@ -70,7 +70,7 @@ export const ProjectBriefPanel: React.FC<ProjectBriefPanelProps> = ({
     onSaveBrief(cleaned);
     setDraft(cleaned);
     setIsEditing(false);
-    showToast('Project brief saved to local storage.');
+    showToast('Project brief saved to MongoDB Atlas.');
   };
 
   const handleReset = () => {

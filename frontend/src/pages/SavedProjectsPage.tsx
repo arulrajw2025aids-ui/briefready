@@ -42,10 +42,14 @@ export const SavedProjectsPage: React.FC = () => {
     });
   }, [projects, searchQuery, sortBy]);
 
-  const handleDelete = (id: string, title: string) => {
-    deleteProject(id);
-    setConfirmDeleteId(null);
-    showToast(`Deleted "${title}".`);
+  const handleDelete = async (id: string, title: string) => {
+    try {
+      await deleteProject(id);
+      setConfirmDeleteId(null);
+      showToast(`Deleted "${title}".`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to delete brief.', 'error');
+    }
   };
 
   return (
@@ -56,7 +60,7 @@ export const SavedProjectsPage: React.FC = () => {
             Saved Projects
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Open, edit, or delete previously analyzed client briefs stored in your browser.
+            Open, edit, or delete analyzed client briefs saved to your MongoDB Atlas workspace.
           </p>
         </div>
         <Link

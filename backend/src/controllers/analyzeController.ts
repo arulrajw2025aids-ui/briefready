@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
-import { env, isAiConfigured } from '../config/env.js';
+import { isDbConnected } from '../config/db.js';
+import { env, isAiConfigured, isDbConfigured } from '../config/env.js';
 import { analyzeRequestSchema } from '../schemas/analysisSchema.js';
 import { analyzeProjectRequest } from '../services/geminiService.js';
 
@@ -24,6 +25,11 @@ export function handleHealthCheck(_req: Request, res: Response): void {
     provider: 'Google Gemini',
     model: env.geminiModel,
     aiConfigured: isAiConfigured(),
+    database: {
+      provider: 'MongoDB Atlas',
+      configured: isDbConfigured(),
+      connected: isDbConnected(),
+    },
     rateLimit: {
       windowMs: env.rateLimitWindowMs,
       maxRequests: env.rateLimitMaxRequests,

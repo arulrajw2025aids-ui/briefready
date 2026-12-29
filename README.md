@@ -46,8 +46,9 @@ BriefReady analyzes the client's original message with **Google Gemini Flash** a
 - **Framer Motion** — Subtle UI transitions
 - **jsPDF** — Client-side PDF brief export
 
-### Backend
+### Backend & Database
 - **Node.js** & **Express.js** — REST API server
+- **MongoDB Atlas** & **Mongoose** — Cloud database persistence (`users` and `projects` collections)
 - **TypeScript** & **tsx** — Type-safe backend runtime and build
 - **Zod** — Request payload & structured AI JSON schema validation
 - **Helmet** — Security headers
@@ -56,7 +57,7 @@ BriefReady analyzes the client's original message with **Google Gemini Flash** a
 ### AI & External Services
 - **Google Gemini Flash API (`gemini-3.5-flash-lite`)** via the official **`@google/genai`** SDK
 - Structured JSON output (`responseMimeType: "application/json"` + `responseSchema`)
-- Browser **`localStorage`** (no external database required)
+- Browser **`localStorage`** used only for UI theme preferences and signed JWT session state
 
 ---
 
@@ -114,6 +115,8 @@ briefready/
    RATE_LIMIT_MAX_REQUESTS=30
    AUTH_SECRET=change_this_to_a_long_random_secret_string
    AUTH_TOKEN_TTL_SECONDS=604800
+   MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-url>/briefready?retryWrites=true&w=majority
+   MONGODB_DB_NAME=briefready
    ```
    > **Security Note:** Never put your `GEMINI_API_KEY` inside `frontend/` or commit `.env` files to version control.
 
@@ -151,10 +154,20 @@ The Vite dev server starts on `http://localhost:5173` and proxies `/api/*` reque
 
 ### Authentication Endpoints
 
-- `POST /api/auth/register` — Creates a new user account (`name`, `email`, `password` min 8 chars; `scrypt`-hashed password stored in `backend/data/users.json`) and returns `{ token, user }`.
-- `POST /api/auth/login` — Verifies credentials (`email`, `password`) and returns `{ token, user }`.
+- `POST /api/auth/register` — Creates a new user account in MongoDB Atlas (`users` collection, `scrypt`-hashed password) and returns `{ token, user }`.
+- `POST /api/auth/login` — Verifies credentials (`email`, `password`) against MongoDB Atlas and returns `{ token, user }`.
 - `POST /api/auth/demo` — Signs in or provisions the demo workspace account and returns `{ token, user }`.
 - `GET /api/auth/me` — Requires `Authorization: Bearer <token>`; returns `{ user }`.
+
+### Project Brief Endpoints (MongoDB Atlas `projects` collection)
+
+All `/api/projects` routes require `Authorization: Bearer <token>` and are scoped to the authenticated user:
+- `GET /api/projects` — List saved briefs ordered by latest update.
+- `POST /api/projects` — Save a newly analyzed brief, editable brief, checklist, and questions.
+- `GET /api/projects/:id` — Fetch a single brief by ID.
+- `PUT /api/projects/:id` — Update editable brief, deliverables checklist, or client questions.
+- `DELETE /api/projects/:id` — Delete a single brief.
+- `DELETE /api/projects` — Clear all saved briefs for the signed-in user.
 
 ### `GET /api/health`
 Returns service health and whether `GEMINI_API_KEY` is configured on the server (never exposes the key).

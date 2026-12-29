@@ -24,7 +24,7 @@ type WorkspaceTab = 'analysis' | 'brief' | 'checklist' | 'questions';
 export const BriefWorkspacePage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { getProjectById, updateProject, deleteProject } = useProjects();
+  const { getProjectById, isLoadingProjects, updateProject, deleteProject } = useProjects();
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('analysis');
@@ -32,12 +32,20 @@ export const BriefWorkspacePage: React.FC = () => {
 
   const project = id ? getProjectById(id) : undefined;
 
+  if (isLoadingProjects && !project) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-16 text-center text-sm text-slate-500">
+        Loading project brief from MongoDB Atlas...
+      </div>
+    );
+  }
+
   if (!project) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-16 text-center">
         <h1 className="text-xl font-bold text-slate-900">Project Brief Not Found</h1>
         <p className="mt-2 text-sm text-slate-600">
-          This brief may have been deleted or cleared from your browser&apos;s local storage.
+          This brief may have been deleted or does not belong to your account.
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <Link
@@ -57,10 +65,14 @@ export const BriefWorkspacePage: React.FC = () => {
     );
   }
 
-  const handleDelete = () => {
-    deleteProject(project.id);
-    showToast('Project brief deleted.');
-    navigate('/projects');
+  const handleDelete = async () => {
+    try {
+      await deleteProject(project.id);
+      showToast('Project brief deleted.');
+      navigate('/projects');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to delete brief.', 'error');
+    }
   };
 
   const completedCount = project.checklist.filter((c) => c.completed).length;
