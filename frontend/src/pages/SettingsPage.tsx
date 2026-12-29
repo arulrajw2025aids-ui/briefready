@@ -1,97 +1,23 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  CheckCircle2,
-  Cpu,
-  Info,
-  LogOut,
-  Palette,
-  RefreshCw,
-  ShieldAlert,
-  Trash2,
-  UserCheck,
-} from 'lucide-react';
+import React from 'react';
+import { LogOut, UserCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../hooks/useAuth';
-import { useProjects } from '../hooks/useProjects';
-import { fetchApiHealth } from '../services/api';
-import type { ApiHealthStatus, AppTheme } from '../types/brief';
-
-const THEMES: { id: AppTheme; label: string; desc: string; swatch: string }[] = [
-  {
-    id: 'clean-light',
-    label: 'Clean Light (Default)',
-    desc: 'Crisp white cards on subtle slate canvas.',
-    swatch: 'bg-slate-50 border-slate-300',
-  },
-  {
-    id: 'warm-paper',
-    label: 'Warm Paper',
-    desc: 'Soft editorial neutral surface for long reading.',
-    swatch: 'bg-[#faf9f6] border-amber-200',
-  },
-  {
-    id: 'cool-slate',
-    label: 'Cool Slate',
-    desc: 'Slightly deeper slate backdrop for higher contrast.',
-    swatch: 'bg-slate-200 border-slate-400',
-  },
-];
 
 export const SettingsPage: React.FC = () => {
-  const { projects, settings, setTheme, clearAllProjects } = useProjects();
   const { user, logout } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
-
-  const [health, setHealth] = useState<ApiHealthStatus | null>(null);
-  const [healthError, setHealthError] = useState<string | null>(null);
-  const [loadingHealth, setLoadingHealth] = useState(true);
-  const [confirmClear, setConfirmClear] = useState(false);
-
-  const checkHealth = useCallback(async () => {
-    setLoadingHealth(true);
-    setHealthError(null);
-    try {
-      const data = await fetchApiHealth();
-      setHealth(data);
-    } catch (err) {
-      setHealth(null);
-      setHealthError(
-        err instanceof Error ? err.message : 'Unable to reach backend API.'
-      );
-    } finally {
-      setLoadingHealth(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void checkHealth();
-  }, [checkHealth]);
-
-  const handleClearHistory = async () => {
-    try {
-      await clearAllProjects();
-      setConfirmClear(false);
-      showToast('Project history cleared from MongoDB Atlas.');
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Failed to clear project history.',
-        'error'
-      );
-    }
-  };
 
   return (
     <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900">Settings</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Manage your account, appearance, backend AI status, and browser storage.
+          Manage your account and session.
         </p>
       </div>
 
-      {/* Account & Session */}
       {user && (
         <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
